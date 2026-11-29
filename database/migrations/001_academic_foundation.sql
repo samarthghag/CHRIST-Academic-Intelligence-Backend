@@ -1,0 +1,34 @@
+-- Initial academic structure. Apply only to a dedicated development database.
+BEGIN;
+CREATE TABLE departments (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL UNIQUE, active boolean NOT NULL DEFAULT true);
+CREATE TABLE user_profiles (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, clerk_subject text UNIQUE, email text NOT NULL UNIQUE CHECK (email = lower(email)), active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE user_role_assignments (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id bigint NOT NULL REFERENCES user_profiles(id), role text NOT NULL CHECK (role IN ('admin','hod','faculty')), department_id bigint REFERENCES departments(id), CHECK (role = 'admin' OR department_id IS NOT NULL), UNIQUE NULLS NOT DISTINCT (user_id, role, department_id));
+CREATE TABLE programmes (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, department_id bigint NOT NULL REFERENCES departments(id), name text NOT NULL, active boolean NOT NULL DEFAULT true, UNIQUE (department_id, name));
+CREATE TABLE academic_years (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL UNIQUE, starts_on date NOT NULL, ends_on date NOT NULL CHECK (ends_on > starts_on));
+CREATE TABLE semesters (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, programme_id bigint NOT NULL REFERENCES programmes(id), name text NOT NULL, UNIQUE (programme_id, name));
+CREATE TABLE sections (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, semester_id bigint NOT NULL REFERENCES semesters(id), name text NOT NULL, UNIQUE (semester_id, name));
+CREATE TABLE subjects (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, department_id bigint NOT NULL REFERENCES departments(id), code text NOT NULL, name text NOT NULL, active boolean NOT NULL DEFAULT true, UNIQUE (department_id, code));
+CREATE TABLE students (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, department_id bigint NOT NULL REFERENCES departments(id), register_number text NOT NULL UNIQUE, name text NOT NULL, active boolean NOT NULL DEFAULT true);
+CREATE TABLE course_offerings (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, subject_id bigint NOT NULL REFERENCES subjects(id), section_id bigint NOT NULL REFERENCES sections(id), academic_year_id bigint NOT NULL REFERENCES academic_years(id), UNIQUE (subject_id, section_id, academic_year_id));
+CREATE TABLE faculty_allocations (offering_id bigint NOT NULL REFERENCES course_offerings(id), user_id bigint NOT NULL REFERENCES user_profiles(id), PRIMARY KEY (offering_id, user_id));
+CREATE TABLE course_enrolments (offering_id bigint NOT NULL REFERENCES course_offerings(id), student_id bigint NOT NULL REFERENCES students(id), PRIMARY KEY (offering_id, student_id));
+CREATE TABLE assessments (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, offering_id bigint NOT NULL REFERENCES course_offerings(id), name text NOT NULL, maximum numeric NOT NULL CHECK (maximum > 0), UNIQUE (offering_id, name), UNIQUE (id, offering_id));
+CREATE INDEX idx_offerings_section ON course_offerings(section_id);
+CREATE INDEX idx_allocations_user ON faculty_allocations(user_id);
+CREATE INDEX idx_enrolments_student ON course_enrolments(student_id);
+-- No browser access is granted. Clerk identities are verified by the backend;
+-- direct Supabase JWT integration and RLS policies must be configured separately.
+ALTER TABLE departments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_role_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE programmes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE academic_years ENABLE ROW LEVEL SECURITY;
+ALTER TABLE semesters ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sections ENABLE ROW LEVEL SECURITY;
+ALTER TABLE subjects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE students ENABLE ROW LEVEL SECURITY;
+ALTER TABLE course_offerings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE faculty_allocations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE course_enrolments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE assessments ENABLE ROW LEVEL SECURITY;
+COMMIT;

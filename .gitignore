@@ -1,0 +1,31 @@
+.env
+.env.*
+!.env.example
+!.env.*.example
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+node_modules/
+dist/
+build/
+coverage/
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+*.log
+apu key.txt
+
+.npm-cache/
+.local-deps/
+*.tsbuildinfo
+.gstack/
+
+# Supabase CLI local project state
+supabase/.temp/
+
+# Original local workspace and private working material
+.starter-local/

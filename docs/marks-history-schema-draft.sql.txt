@@ -1,0 +1,59 @@
+﻿-- Draft schema for auditable marks history. Do not apply before review and testing.
+BEGIN;
+CREATE TABLE marks_import_batches (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    offering_id bigint NOT NULL REFERENCES course_offerings(id),
+    assessment_id bigint NOT NULL,
+    actor_id bigint NOT NULL REFERENCES user_profiles(id),
+    state text NOT NULL CHECK (state IN ('draft','validated','rejected','published')),
+    source_storage_path text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    FOREIGN KEY (assessment_id, offering_id) REFERENCES assessments(id, offering_id),
+    UNIQUE (id, offering_id, assessment_id)
+);
+CREATE TABLE marks_versions (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    offering_id bigint NOT NULL,
+    assessment_id bigint NOT NULL,
+    batch_id bigint NOT NULL UNIQUE,
+    version_number integer NOT NULL CHECK (version_number > 0),
+    previous_version_id bigint REFERENCES marks_versions(id),
+    correction_reason text,
+    actor_id bigint NOT NULL REFERENCES user_profiles(id),
+    published_at timestamptz NOT NULL DEFAULT now(),
+    FOREIGN KEY (batch_id, offering_id, assessment_id) REFERENCES marks_import_batches(id, offering_id, assessment_id),
+    UNIQUE (offering_id, assessment_id, version_number),
+    UNIQUE (id, offering_id),
+    CHECK ((version_number = 1 AND previous_version_id IS NULL) OR
+           (version_number > 1 AND previous_version_id IS NOT NULL AND length(trim(correction_reason)) > 0))
+);
+CREATE TABLE marks_version_rows (
+    version_id bigint NOT NULL,
+    offering_id bigint NOT NULL,
+    student_id bigint NOT NULL,
+    status text NOT NULL CHECK (status IN ('present','absent','missing','withheld','exempt')),
+    mark numeric,
+    PRIMARY KEY (version_id, student_id),
+    FOREIGN KEY (version_id, offering_id) REFERENCES marks_versions(id, offering_id),
+    FOREIGN KEY (offering_id, student_id) REFERENCES course_enrolments(offering_id, student_id),
+    CHECK ((status = 'present' AND mark IS NOT NULL AND mark >= 0) OR (status <> 'present' AND mark IS NULL))
+);
+CREATE TABLE audit_logs (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    actor_id bigint REFERENCES user_profiles(id),
+    action text NOT NULL,
+    entity_type text NOT NULL,
+    entity_id text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    details jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE FUNCTION reject_marks_history_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'Published marks history is immutable'; END;
+$$;
+CREATE TRIGGER immutable_marks_versions BEFORE UPDATE OR DELETE ON marks_versions FOR EACH ROW EXECUTE FUNCTION reject_marks_history_mutation();
+CREATE TRIGGER immutable_marks_rows BEFORE UPDATE OR DELETE ON marks_version_rows FOR EACH ROW EXECUTE FUNCTION reject_marks_history_mutation();
+ALTER TABLE marks_import_batches ENABLE ROW LEVEL SECURITY;
+ALTER TABLE marks_versions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE marks_version_rows ENABLE ROW LEVEL SECURITY;
+ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
+COMMIT;
